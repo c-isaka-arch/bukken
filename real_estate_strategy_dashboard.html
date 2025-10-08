@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物件開発 戦略支援ダッシュボード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony (Stone, Amber, Teal, Orange) -->
+    <!-- Application Structure Plan: The SPA uses a thematic, single-page scrolling structure to guide the user from problem to solution. It starts with the core challenges, then presents two strategic paths ('Use Tools' vs. 'Build Your Own'). Interactive elements like a comparative chart for tools and a simulated, interactive map for the custom-build strategy allows users to explore the concepts tangibly. This structure was chosen to transform a static presentation into an engaging, decision-support tool, prioritizing user exploration and understanding over a linear slide-by-slide format. -->
+    <!-- Visualization & Content Choices: Report Info: Table of commercial tools -> Goal: Compare -> Viz: Interactive HTML table + Chart.js horizontal bar chart -> Interaction: Hover highlight -> Justification: The bar chart adds a quick visual comparison of 'Speed' vs. 'Customization', enhancing the static table. | Report Info: Visualization concepts (color-coding, sizing, layers) -> Goal: Demonstrate -> Viz: Mock interactive map using HTML/CSS/JS -> Interaction: User clicks toggles to see simulated visual changes on markers; hover shows tooltips -> Justification: This makes abstract concepts concrete and interactive, showing the value of a custom system far better than a text description. Library: Chart.js for the chart. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f5f5f4; /* stone-100 */
+            color: #44403c; /* stone-700 */
+        }
+        .section-title {
+            color: #134e4a; /* teal-900 */
+        }
+        .accent-bg {
+            background-color: #0d9488; /* teal-600 */
+        }
+        .accent-text {
+            color: #0d9488; /* teal-600 */
+        }
+        .secondary-accent-bg {
+            background-color: #f97316; /* orange-500 */
+        }
+        .nav-button {
+            transition: all 0.3s ease;
+        }
+        .nav-button.active {
+            background-color: #0d9488; /* teal-600 */
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -2px rgb(0 0 0 / 0.1);
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .map-container {
+            position: relative;
+            width: 100%;
+            height: 450px;
+            max-width: 900px;
+            margin: auto;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            background-color: #e7e5e4; /* stone-200 */
+        }
+        .map-marker {
+            position: absolute;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .marker-tooltip {
+            position: absolute;
+            bottom: 120%;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: white;
+            color: #44403c;
+            padding: 8px 12px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+            white-space: nowrap;
+            z-index: 10;
+        }
+        .map-marker:hover .marker-tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            border-radius: 0.5rem;
+            z-index: 20;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #0d9488;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <h1 class="text-2xl font-bold section-title">物件開発 戦略支援ダッシュボード</h1>
+                <nav class="hidden md:flex space-x-4">
+                    <a href="#challenge" class="text-gray-600 hover:text-teal-600">課題</a>
+                    <a href="#strategy" class="text-gray-600 hover:text-teal-600">戦略選択</a>
+                    <a href="#toolbox" class="text-gray-600 hover:text-teal-600">ツール活用</a>
+                    <a href="#blueprint" class="text-gray-600 hover:text-teal-600">システム自作</a>
+                    <a href="#next-steps" class="text-gray-600 hover:text-teal-600">次のステップ</a>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+
+        <section id="challenge" class="mb-16 text-center">
+            <h2 class="text-3xl font-bold section-title mb-4">物件開発における3つの課題</h2>
+            <p class="max-w-3xl mx-auto text-gray-600 mb-10">
+                現在の物件開発プロセスには、情報の効率的な収集と共有に関する共通の課題が存在します。これらを解決することが、迅速で正確な意思決定の鍵となります。
+            </p>
+            <div class="grid md:grid-cols-3 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="text-4xl mb-4">📂</div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">情報の分散</h3>
+                    <p class="text-gray-600">収集した物件情報がExcel、メール、チャット等に分散し、一元管理が困難になっています。</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="text-4xl mb-4">⏱️</div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">タイムラグ</h3>
+                    <p class="text-gray-600">情報がリアルタイムで共有されず、迅速な意思決定の妨げとなっています。</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="text-4xl mb-4">📊</div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">非効率な比較</h3>
+                    <p class="text-gray-600">物件の優劣判断が静的な資料ベースで行われ、視覚的・直感的な比較が難しい状況です。</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="strategy" class="mb-16 text-center">
+            <h2 class="text-3xl font-bold section-title mb-4">戦略を選択してください</h2>
+             <p class="max-w-3xl mx-auto text-gray-600 mb-10">
+                課題解決に向けたアプローチは大きく2つあります。即効性のある「ツール活用」か、長期的な優位性を築く「システム自作」か。それぞれの詳細を探ってみましょう。
+            </p>
+            <div class="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                <a href="#toolbox" class="block p-8 bg-white rounded-lg shadow-lg card text-center border-2 border-transparent hover:border-teal-500">
+                    <div class="text-5xl mb-4">🛠️</div>
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2">解決策A：AI・商用ツール活用</h3>
+                    <p class="text-gray-600">既存のツールを導入し、迅速に業務プロセスを改善します。</p>
+                </a>
+                <a href="#blueprint" class="block p-8 bg-white rounded-lg shadow-lg card text-center border-2 border-transparent hover:border-orange-500">
+                    <div class="text-5xl mb-4">🏗️</div>
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2">解決策B：地図連携システム自作</h3>
+                    <p class="text-gray-600">業務に完全特化した独自のシステムを構築し、競争優位性を確立します。</p>
+                </a>
+            </div>
+        </section>
+        
+        <div id="strategy-details">
+            <section id="toolbox" class="mb-16">
+                <h2 class="text-3xl font-bold section-title mb-2 text-center">解決策A：AI・商用ツール活用</h2>
+                <p class="max-w-3xl mx-auto text-gray-600 mb-10 text-center">
+                    様々な業務領域に特化したツールを導入することで、情報収集から共有までのプロセスを即座に効率化できます。下の表とグラフで各ツールの特徴を比較し、自社のニーズに最適なものを見つけましょう。
+                </p>
+                <!-- Gemini AI Feature 1: 物件情報サマライザー -->
+                <div class="bg-amber-50 p-6 rounded-lg shadow-inner mb-8 border border-amber-200">
+                    <h3 class="text-xl font-bold text-amber-700 mb-4 flex items-center">
+                        ✨物件情報サマライザー (Gemini AI機能)
+                    </h3>
+                    <p class="text-gray-600 mb-4">
+                        物件に関する長文の調査レポートや、法令、市場分析などのテキストを入力し、「要約」ボタンを押すことで、**意思決定に必要な重要ポイント**を瞬時に抽出します。
+                    </p>
+                    <textarea id="summaryInput" class="w-full p-3 border rounded-md h-32 resize-none focus:ring-teal-500 focus:border-teal-500" placeholder="ここに物件の調査レポートや詳細情報を貼り付けてください（例: 『この土地は〇〇地区に位置し、商業施設建設の可能性は低いが、近隣の人口増加が見込まれる...』）"></textarea>
+                    <button id="summarizeButton" class="font-bold py-2 px-4 rounded accent-bg text-white hover:bg-teal-700 transition-colors mt-3 w-full md:w-auto">
+                        AIで要点抽出 ✨
+                    </button>
+                    <div id="summaryLoading" class="loading-overlay" style="position: static; margin-top: 10px;">
+                        <div class="spinner"></div>
+                    </div>
+                    <div id="summaryOutput" class="mt-4 p-4 bg-white border border-stone-200 rounded-md hidden">
+                        <h4 class="font-semibold accent-text mb-2">【AIによる要約結果】</h4>
+                        <p id="summaryText" class="text-gray-700 whitespace-pre-wrap"></p>
+                    </div>
+                </div>
+                <!-- End Gemini AI Feature 1 -->
+
+                <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-stone-50">
+                                <tr>
+                                    <th class="p-4 font-bold text-gray-700">カテゴリ</th>
+                                    <th class="p-4 font-bold text-gray-700">ツール例</th>
+                                    <th class="p-4 font-bold text-gray-700">主な機能（AI/デジタル活用）</th>
+                                    <th class="p-4 font-bold text-gray-700">期待される効果</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y">
+                                <tr>
+                                    <td class="p-4 font-semibold">用地仕入れ</td>
+                                    <td class="p-4">つくるAI デベNAVI</td>
+                                    <td class="p-4">用途地域、日影規制の自動取得、簡易ボリュームチェック機能</td>
+                                    <td class="p-4">案件管理と初期投資判断の迅速化</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-4 font-semibold">地理情報連携</td>
+                                    <td class="p-4">REMETIS</td>
+                                    <td class="p-4">地図に紐づく物件情報のタイムリーな共有、データプラットフォーム</td>
+                                    <td class="p-4">チーム全体での物件把握の精度向上</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-4 font-semibold">ナレッジ共有</td>
+                                    <td class="p-4">CrewWorks / Notion</td>
+                                    <td class="p-4">チャット内容やドキュメントの自動整理・蓄積、Wiki機能</td>
+                                    <td class="p-4">業務マニュアルやノウハウの属人化防止</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-4 font-semibold">資料作成効率化</td>
+                                    <td class="p-4">WriteVideo</td>
+                                    <td class="p-4">文章からナレーション付きのマニュアル動画を自動生成</td>
+                                    <td class="p-4">社内研修や業務フロー共有の効率化</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                 <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4 text-center">ツール特性比較チャート</h3>
+                    <div class="chart-container">
+                        <canvas id="toolsChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <section id="blueprint" class="mb-16">
+                <h2 class="text-3xl font-bold section-title mb-2 text-center">解決策B：地図連携システム自作</h2>
+                 <p class="max-w-3xl mx-auto text-gray-600 mb-10 text-center">
+                    独自の地図連携システムを構築することで、情報を直感的に可視化し、より高度な意思決定を支援します。下のシミュレーターで、どのような視覚化が可能になるか体験してみてください。
+                </p>
+                <div class="bg-white p-6 rounded-lg shadow-lg flex flex-col lg:flex-row gap-8">
+                    <div class="lg:w-1/3">
+                         <h3 class="text-xl font-bold text-gray-800 mb-4">インタラクティブマップ・シミュレーター</h3>
+                         <p class="text-gray-600 mb-6">左のボタンをクリックして、地図上のマーカー表示を切り替えてみてください。実際のシステムでは、これらの情報をリアルタイムデータと連携させることができます。</p>
+                         <div id="map-controls" class="space-y-3">
+                             <button data-viz="status" class="w-full text-left p-3 rounded-md bg-stone-100 hover:bg-teal-100 transition-colors">
+                                 <span class="font-bold">物件のステータス</span>
+                                 <span class="block text-sm text-gray-500">検討進捗を色で把握</span>
+                             </button>
+                             <button data-viz="value" class="w-full text-left p-3 rounded-md bg-stone-100 hover:bg-teal-100 transition-colors">
+                                 <span class="font-bold">定量的な優劣</span>
+                                 <span class="block text-sm text-gray-500">投資効率をサイズで比較</span>
+                             </button>
+                             <button data-viz="data" class="w-full text-left p-3 rounded-md bg-stone-100 hover:bg-teal-100 transition-colors">
+                                 <span class="font-bold">公的データ</span>
+                                 <span class="block text-sm text-gray-500">周辺環境・リスクを評価</span>
+                             </button>
+                         </div>
+                    </div>
+                    <div class="lg:w-2/3 relative">
+                        <div class="map-container bg-cover bg-center" style="background-image: url('https://placehold.co/900x450/e0e0e0/cccccc?text=MAP');">
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section id="next-steps" class="text-center">
+            <h2 class="text-3xl font-bold section-title mb-4">まとめと次のステップ</h2>
+            <p class="max-w-3xl mx-auto text-gray-600 mb-10">
+               どちらの戦略も、現状の課題を解決するための有効な手段です。自社のリソースと目的に合わせて、最適な一歩を踏み出しましょう。
+            </p>
+            <div class="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                 <div class="bg-white p-8 rounded-lg shadow-lg card text-center">
+                    <div class="text-4xl mb-3 accent-text">🚀</div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">まずは簡単な運用から</h3>
+                    <p class="text-gray-600 mb-4">Googleマイマップで、写真やメモを紐づけた物件情報の共同編集を試してみましょう。これにより、チーム内での地図ベースの情報共有の基本形を体験できます。</p>
+                    <button class="font-bold py-2 px-4 rounded accent-bg text-white hover:bg-teal-700 transition-colors">
+                        運用を開始する
+                    </button>
+                </div>
+                 <!-- Gemini AI Feature 2: 意思決定ドラフト生成 -->
+                 <div class="bg-white p-8 rounded-lg shadow-lg card text-center relative">
+                     <div class="text-4xl mb-3 text-orange-500">💡</div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">意思決定ドラフト生成 ✨</h3>
+                    <p class="text-gray-600 mb-4">検討結果を入力することで、報告書や次ステップ指示のためのメールドラフトをAIが自動生成します。</p>
+                     <textarea id="draftInput" class="w-full p-2 border rounded-md h-20 resize-none text-sm focus:ring-orange-500 focus:border-orange-500" placeholder="検討結果の概要を入力してください（例: 『物件Bを優先。契約済み物件との競合リスクは低い。次のステップは現地視察の日程調整。』）"></textarea>
+                    <button id="draftButton" class="font-bold py-2 px-4 rounded secondary-accent-bg text-white hover:bg-orange-600 transition-colors mt-3 w-full">
+                        ドラフト生成 ✨
+                    </button>
+                    <div id="draftLoading" class="loading-overlay" style="position: static; margin-top: 10px;">
+                        <div class="spinner"></div>
+                    </div>
+                    <div id="draftOutput" class="mt-4 p-4 text-left bg-stone-50 border border-stone-200 rounded-md hidden">
+                        <h4 class="font-semibold text-orange-700 mb-2">【AI生成ドラフト】</h4>
+                        <p id="draftText" class="text-gray-700 whitespace-pre-wrap text-sm"></p>
+                    </div>
+                </div>
+                <!-- End Gemini AI Feature 2 -->
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-white mt-16 border-t">
+        <div class="container mx-auto py-6 px-4 sm:px-6 lg:px-8 text-center text-gray-500">
+            <p>&copy; 2025 物件開発戦略部門. All Rights Reserved.</p>
+        </div>
+    </footer>
+
+    <script>
+        // Firebase Auth Token (Empty string if not defined)
+        const apiKey = "";
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=" + apiKey;
+
+        // Exponential backoff for API calls
+        async function fetchWithRetry(payload, maxRetries = 5, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429 && i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; // Exponential backoff
+                        continue;
+                    }
+                    if (!response.ok) {
+                        throw new Error(`API call failed with status: ${response.status}`);
+                    }
+                    return response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        console.error("API call failed after multiple retries:", error);
+                        throw error;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            // Smooth scrolling for navigation links
+            document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+                anchor.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelector(this.getAttribute('href')).scrollIntoView({
+                        behavior: 'smooth'
+                    });
+                });
+            });
+
+            // --- Chart.js Initialization ---
+            const ctx = document.getElementById('toolsChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['つくるAI デベNAVI', 'REMETIS', 'CrewWorks / Notion', 'WriteVideo'],
+                    datasets: [{
+                        label: '導入スピード',
+                        data: [90, 85, 95, 90],
+                        backgroundColor: 'rgba(13, 148, 136, 0.6)', // teal-600 with opacity
+                        borderColor: 'rgba(13, 148, 136, 1)',
+                        borderWidth: 1
+                    }, {
+                        label: 'カスタマイズ性',
+                        data: [60, 70, 50, 40],
+                        backgroundColor: 'rgba(249, 115, 22, 0.6)', // orange-500 with opacity
+                        borderColor: 'rgba(249, 115, 22, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            max: 100,
+                            title: {
+                                display: true,
+                                text: '評価スコア'
+                            }
+                        }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.x !== null) {
+                                        label += context.parsed.x;
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // --- Interactive Map Simulator ---
+            const mapContainer = document.querySelector('.map-container');
+            const controls = document.getElementById('map-controls');
+            
+            const markersData = [
+                { id: 1, top: '20%', left: '30%', status: '検討中', value: 30, data: '用途地域: 商業', info: '物件A: 駅徒歩5分' },
+                { id: 2, top: '50%', left: '50%', status: '契約済み', value: 20, data: '用途地域: 商業', info: '物件B: 大型商業施設隣接' },
+                { id: 3, top: '65%', left: '25%', status: '見送り', value: 40, data: '用途地域: 住居', info: '物件C: 日照問題あり' },
+                { id: 4, top: '35%', left: '70%', status: '検討中', value: 35, data: '用途地域: 住居', info: '物件D: 公園至近' }
+            ];
+
+            function renderMarkers() {
+                mapContainer.innerHTML = ''; // Clear existing markers
+                markersData.forEach(data => {
+                    const markerEl = document.createElement('div');
+                    markerEl.className = 'map-marker';
+                    markerEl.style.top = data.top;
+                    markerEl.style.left = data.left;
+                    markerEl.dataset.id = data.id;
+                    
+                    const tooltipEl = document.createElement('div');
+                    tooltipEl.className = 'marker-tooltip';
+                    tooltipEl.textContent = data.info;
+                    
+                    markerEl.appendChild(tooltipEl);
+                    mapContainer.appendChild(markerEl);
+                });
+            }
+
+            function applyVisualization(type) {
+                const markers = document.querySelectorAll('.map-marker');
+                markers.forEach(marker => {
+                    const data = markersData.find(d => d.id == marker.dataset.id);
+                    marker.style.transition = 'all 0.3s ease'; 
+                    
+                    // Reset styles
+                    marker.style.width = '20px';
+                    marker.style.height = '20px';
+                    marker.style.backgroundColor = '#9ca3af'; 
+                    marker.style.border = '2px solid white';
+                    marker.innerHTML = `<div class="marker-tooltip">${data.info}</div>`;
+
+                    if (type === 'status') {
+                        if (data.status === '検討中') marker.style.backgroundColor = '#3b82f6'; 
+                        if (data.status === '契約済み') marker.style.backgroundColor = '#22c55e'; 
+                        if (data.status === '見送り') marker.style.backgroundColor = '#ef4444'; 
+                    } else if (type === 'value') {
+                        const size = 60 - data.value; 
+                        marker.style.width = `${size}px`;
+                        marker.style.height = `${size}px`;
+                    } else if (type === 'data') {
+                        marker.style.borderRadius = '0.25rem'; 
+                        if (data.data.includes('商業')) {
+                           marker.style.backgroundColor = '#f97316'; 
+                        } else {
+                           marker.style.backgroundColor = '#8b5cf6'; 
+                        }
+                    }
+                });
+            }
+
+            controls.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (button && button.dataset.viz) {
+                     document.querySelectorAll('#map-controls button').forEach(btn => btn.classList.remove('bg-teal-200'));
+                     button.classList.add('bg-teal-200');
+                    applyVisualization(button.dataset.viz);
+                }
+            });
+
+            // Initial render
+            renderMarkers();
+            // Set initial state
+            const initialButton = controls.querySelector('button[data-viz="status"]');
+            initialButton.classList.add('bg-teal-200');
+            applyVisualization('status');
+
+            // --- Gemini Feature 1: Summarizer Logic ---
+            const summaryInput = document.getElementById('summaryInput');
+            const summarizeButton = document.getElementById('summarizeButton');
+            const summaryOutput = document.getElementById('summaryOutput');
+            const summaryText = document.getElementById('summaryText');
+            const summaryLoading = document.getElementById('summaryLoading');
+
+            summarizeButton.addEventListener('click', async () => {
+                const text = summaryInput.value.trim();
+                if (!text) {
+                    summaryText.textContent = '要約する物件情報を入力してください。';
+                    summaryOutput.classList.remove('hidden');
+                    return;
+                }
+
+                summaryOutput.classList.add('hidden');
+                summaryLoading.style.display = 'flex';
+
+                const prompt = `あなたは不動産開発プロジェクトのベテランアナリストです。以下の長文の物件調査レポートを読み、意思決定に必要な「核心的なメリット、リスク、次の行動」の3点のみを、日本語の箇条書きで簡潔に要約してください。\n\nレポート：\n${text}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                };
+
+                try {
+                    const result = await fetchWithRetry(payload);
+                    const generatedText = result.candidates?.[0]?.content?.parts?.[0]?.text || '要約の生成に失敗しました。';
+                    summaryText.textContent = generatedText;
+                } catch (error) {
+                    summaryText.textContent = 'エラーが発生しました。API接続を確認してください。';
+                    console.error("Summarization Error:", error);
+                } finally {
+                    summaryLoading.style.display = 'none';
+                    summaryOutput.classList.remove('hidden');
+                }
+            });
+
+            // --- Gemini Feature 2: Draft Generator Logic ---
+            const draftInput = document.getElementById('draftInput');
+            const draftButton = document.getElementById('draftButton');
+            const draftOutput = document.getElementById('draftOutput');
+            const draftText = document.getElementById('draftText');
+            const draftLoading = document.getElementById('draftLoading');
+
+            draftButton.addEventListener('click', async () => {
+                const context = draftInput.value.trim();
+                if (!context) {
+                    draftText.textContent = '検討結果の概要を入力してください。';
+                    draftOutput.classList.remove('hidden');
+                    return;
+                }
+
+                draftOutput.classList.add('hidden');
+                draftLoading.style.display = 'flex';
+
+                const draftPrompt = `あなたは物件開発部門のプロジェクトマネージャーです。以下の検討結果に基づき、上司への報告とチームメンバーへの次のステップの指示を兼ねた、簡潔なビジネスメールのドラフトを日本語で作成してください。件名と本文を含め、丁寧な口調で記述してください。\n\n検討結果の概要：\n${context}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: draftPrompt }] }],
+                };
+
+                try {
+                    const result = await fetchWithRetry(payload);
+                    const generatedText = result.candidates?.[0]?.content?.parts?.[0]?.text || 'ドラフトの生成に失敗しました。';
+                    draftText.textContent = generatedText;
+                } catch (error) {
+                    draftText.textContent = 'エラーが発生しました。API接続を確認してください。';
+                    console.error("Draft Generation Error:", error);
+                } finally {
+                    draftLoading.style.display = 'none';
+                    draftOutput.classList.remove('hidden');
+                }
+            });
+
+        });
+    </script>
+
+</body>
+</html>
